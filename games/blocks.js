@@ -2,7 +2,13 @@
 (function () {
   const { store, el, overlay, toast, buzz } = window.Arcade;
   const N = 8;
-  const COLORS = ['#ff8a5c', '#ffcc4d', '#5fe0a0', '#5cc8ff', '#a98bff', '#ff6b9e', '#4de0d6'];
+  const COLORS = ['#ff5a3c', '#ffc21a', '#38d66b', '#2fa8ff', '#8f5bff', '#ff3d8f', '#18d4c8'];
+  // Lighten (amt > 0) or darken (amt < 0) a hex colour
+  function shade(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (c) => Math.round(amt > 0 ? c + (255 - c) * amt : c * (1 + amt));
+    return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  }
   const SHAPES = [
     [[0,0]],
     [[0,0],[0,1]], [[0,0],[1,0]],
@@ -39,7 +45,7 @@
     let over = false;
 
     const wrap = el('div');
-    wrap.style.cssText = 'height:100%;display:flex;flex-direction:column;';
+    wrap.style.cssText = 'height:100%;display:flex;flex-direction:column;border-radius:20px;background:linear-gradient(#4a6cf7,#2a3fb8 60%,#1f2f8f);';
     const hud = el('div', 'hud', '<div><small>Score</small><b id="b-score">0</b></div><div><small>Best</small><b id="b-best">0</b></div>');
     const canvas = el('canvas');
     canvas.style.cssText = 'flex:1;min-height:0;width:100%;touch-action:none;display:block;';
@@ -170,15 +176,21 @@
       ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
       ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
     }
+    // Bevelled "gem" block: light top/left edges, dark bottom/right, glossy face
     function drawBlock(x, y, s, color, alpha) {
       ctx.globalAlpha = alpha == null ? 1 : alpha;
-      const g = Math.max(1, s * 0.05);
-      rrect(x + g, y + g, s - 2 * g, s - 2 * g, s * 0.18);
-      ctx.fillStyle = color; ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,.28)';
-      rrect(x + g + s * 0.12, y + g + s * 0.08, s - 2 * g - s * 0.24, s * 0.16, s * 0.08); ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,.18)';
-      rrect(x + g, y + s - g - s * 0.16, s - 2 * g, s * 0.16, s * 0.1); ctx.fill();
+      const g = Math.max(1, s * 0.03), b = s * 0.14;
+      const x0 = x + g, y0 = y + g, x1 = x + s - g, y1 = y + s - g;
+      const tri = (pts, fill) => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+      tri([[x0, y0], [x1, y0], [x1 - b, y0 + b], [x0 + b, y0 + b]], shade(color, 0.45));   // top
+      tri([[x0, y0], [x0 + b, y0 + b], [x0 + b, y1 - b], [x0, y1]], shade(color, 0.2));    // left
+      tri([[x1, y0], [x1, y1], [x1 - b, y1 - b], [x1 - b, y0 + b]], shade(color, -0.25));  // right
+      tri([[x0, y1], [x0 + b, y1 - b], [x1 - b, y1 - b], [x1, y1]], shade(color, -0.42));  // bottom
+      const face = ctx.createLinearGradient(x0, y0 + b, x0, y1 - b);
+      face.addColorStop(0, shade(color, 0.12)); face.addColorStop(1, shade(color, -0.1));
+      ctx.fillStyle = face; ctx.fillRect(x0 + b, y0 + b, x1 - x0 - 2 * b, y1 - y0 - 2 * b);
+      ctx.fillStyle = 'rgba(255,255,255,.35)';
+      ctx.beginPath(); ctx.ellipse(x0 + b + s * 0.16, y0 + b + s * 0.14, s * 0.09, s * 0.05, -0.6, 0, 7); ctx.fill();
       ctx.globalAlpha = 1;
     }
     function drawPiece(p, x, y, s, alpha) {
@@ -200,12 +212,12 @@
       ctx.clearRect(0, 0, W, H);
       // board
       rrect(bx - 6, by - 6, cell * N + 12, cell * N + 12, 16);
-      ctx.fillStyle = '#1e1b2e'; ctx.fill();
+      ctx.fillStyle = '#16205c'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.stroke();
       for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
         const v = state.board[r][c];
         if (v === -1) {
           rrect(bx + c * cell + 2, by + r * cell + 2, cell - 4, cell - 4, cell * 0.16);
-          ctx.fillStyle = '#28233d'; ctx.fill();
+          ctx.fillStyle = '#1e2b75'; ctx.fill();
         } else drawBlock(bx + c * cell, by + r * cell, cell, COLORS[v]);
       }
       // ghost + line preview
@@ -224,7 +236,14 @@
       effects.forEach((e) => {
         const k = Math.max(0, (now - e.t0) / 350);
         const s = cell * (1 - k * 0.6);
-        drawBlock(bx + e.c * cell + (cell - s) / 2, by + e.r * cell + (cell - s) / 2, s, COLORS[e.color], 1 - k);
+        const ex = bx + e.c * cell + (cell - s) / 2, ey = by + e.r * cell + (cell - s) / 2;
+        drawBlock(ex, ey, s, COLORS[e.color], 1 - k);
+        if (k < 0.4) { ctx.fillStyle = `rgba(255,255,255,${0.7 * (1 - k / 0.4)})`; rrect(ex, ey, s, s, s * 0.15); ctx.fill(); }
+        // sparkle
+        const sx = bx + e.c * cell + cell / 2, sy = by + e.r * cell + cell / 2 - k * cell * 0.8, sz = cell * 0.35 * (1 - k);
+        ctx.fillStyle = `rgba(255,250,200,${1 - k})`;
+        ctx.beginPath(); ctx.moveTo(sx, sy - sz); ctx.quadraticCurveTo(sx, sy, sx + sz, sy); ctx.quadraticCurveTo(sx, sy, sx, sy + sz);
+        ctx.quadraticCurveTo(sx, sy, sx - sz, sy); ctx.quadraticCurveTo(sx, sy, sx, sy - sz); ctx.fill();
       });
       // tray
       const ts = trayScale();

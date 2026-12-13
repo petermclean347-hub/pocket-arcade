@@ -1,7 +1,7 @@
 // Parking — tap cars to drive them out; a car only leaves if its path to the edge is clear.
 (function () {
   const { store, el, overlay, toast, buzz } = window.Arcade;
-  const COLORS = ['#ff5e7a', '#ffcc4d', '#5fe0a0', '#4fb4ff', '#b18cff', '#ff9a3d', '#4de0d6', '#ff8ad8', '#f4f1ff'];
+  const COLORS = ['#e8364f', '#ffc21a', '#2fbf5b', '#2f8fff', '#8a55f0', '#ff7a1a', '#16c2c9', '#ff5fb0', '#f2f2f7', '#3a3f4f'];
   const DIRS = { r: [0, 1], l: [0, -1], d: [1, 0], u: [-1, 0] };
 
   function cellsOf(car) {
@@ -55,7 +55,7 @@
     let N, cars, moves = 0, lives = LIVES, done = false;
 
     const wrap = el('div');
-    wrap.style.cssText = 'height:100%;display:flex;flex-direction:column;';
+    wrap.style.cssText = 'height:100%;display:flex;flex-direction:column;border-radius:20px;background:radial-gradient(120% 80% at 50% 40%,#7c8aa8,#3d4760);';
     const hud = el('div', 'hud', '<div><small>Level</small><b id="k-level"></b></div><div><small>Cars left</small><b id="k-left"></b></div><div><small>Bumps left</small><b id="k-moves"></b></div>');
     const area = el('div');
     area.style.cssText = 'flex:1;min-height:0;display:grid;place-items:center;';
@@ -96,14 +96,23 @@
     }
     function carNode(car) {
       const horiz = car.dir === 'l' || car.dir === 'r';
-      const d = el('div', 'car car-' + car.dir);
-      const pad = cell * 0.1;
+      const pad = cell * 0.08;
+      const L = car.len * cell - pad * 2, T = cell - pad * 2;
+      const d = el('div', 'car' + (car.len === 3 ? ' long' : ''));
       d.style.left = car.c * cell + pad + 'px';
       d.style.top = car.r * cell + pad + 'px';
-      d.style.width = (horiz ? car.len : 1) * cell - pad * 2 + 'px';
-      d.style.height = (horiz ? 1 : car.len) * cell - pad * 2 + 'px';
+      d.style.width = (horiz ? L : T) + 'px';
+      d.style.height = (horiz ? T : L) + 'px';
       d.style.setProperty('--c', COLORS[car.color]);
-      d.innerHTML = '<i class="glass front"></i><i class="glass back"></i><i class="lamp a"></i><i class="lamp b"></i>';
+      // Every car is drawn facing right, then rotated to its direction
+      const shape = el('div', 'shape',
+        '<i class="wheel w1"></i><i class="wheel w2"></i><i class="wheel w3"></i><i class="wheel w4"></i>' +
+        '<div class="body"><div class="cabin"><i class="ws"></i><i class="rw"></i></div>' +
+        '<i class="hl h1"></i><i class="hl h2"></i><i class="tl t1"></i><i class="tl t2"></i></div>');
+      shape.style.width = L + 'px'; shape.style.height = T + 'px';
+      if (!horiz) { shape.style.left = (T - L) / 2 + 'px'; shape.style.top = (L - T) / 2 + 'px'; }
+      shape.style.transform = 'rotate(' + { r: 0, l: 180, d: 90, u: -90 }[car.dir] + 'deg)';
+      d.appendChild(shape);
       d.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(car, d); });
       nodes.set(car.id, d);
       return d;

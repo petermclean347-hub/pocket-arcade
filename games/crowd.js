@@ -143,16 +143,38 @@
     }
 
     // ---------- draw ----------
-    function figure(x, z, color, scale, phase, t) {
+    // Running stick figure with swinging arms and legs
+    function figure(x, z, color, scale, phase, t, crown) {
       const p = proj(x, z);
       if (!p || p.d > 140) return;
       const s = p.s * scale;
-      const bob = mode === 'run' ? Math.abs(Math.sin(t * 12 + phase)) * 0.08 * s : 0;
-      ctx.fillStyle = 'rgba(0,0,0,.25)';
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.2 * s, 0.06 * s, 0, 0, 7); ctx.fill();
+      const running = mode === 'run';
+      const sw = running ? Math.sin(t * 14 + phase) : 0;
+      const bob = running ? Math.abs(Math.cos(t * 14 + phase)) * 0.05 * s : 0;
+      const X = p.x, Y = p.y - bob;
+      ctx.fillStyle = 'rgba(0,0,0,.22)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.22 * s, 0.07 * s, 0, 0, 7); ctx.fill();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const hipY = Y - 0.42 * s, neckY = Y - 0.78 * s;
+      const limb = (x1, y1, x2, y2, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+      const dark = color === '#2f8bff' ? '#1a5fc4' : color === '#ff3b55' ? '#b8172f' : '#7a0f22';
+      const w = Math.max(1.5, 0.11 * s);
+      // back limbs (darker), body, front limbs
+      limb(X, hipY, X - sw * 0.18 * s, Y, w, dark);
+      limb(X, neckY + 0.06 * s, X + sw * 0.2 * s, hipY + 0.05 * s, w * 0.85, dark);
+      limb(X, neckY, X, hipY, w * 1.35, color);
+      limb(X, hipY, X + sw * 0.18 * s, Y, w, color);
+      limb(X, neckY + 0.06 * s, X - sw * 0.2 * s, hipY + 0.05 * s, w * 0.85, color);
       ctx.fillStyle = color;
-      ctx.beginPath(); ctx.ellipse(p.x, p.y - 0.36 * s - bob, 0.15 * s, 0.25 * s, 0, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(p.x, p.y - 0.72 * s - bob, 0.13 * s, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(X, neckY - 0.13 * s, 0.13 * s, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.35)';
+      ctx.beginPath(); ctx.arc(X - 0.04 * s, neckY - 0.17 * s, 0.045 * s, 0, 7); ctx.fill();
+      if (crown) {
+        const cy = neckY - 0.25 * s, cw = 0.16 * s;
+        ctx.fillStyle = '#ffd21f';
+        ctx.beginPath(); ctx.moveTo(X - cw, cy); ctx.lineTo(X - cw, cy - cw); ctx.lineTo(X - cw / 2, cy - cw * 0.5); ctx.lineTo(X, cy - cw * 1.2);
+        ctx.lineTo(X + cw / 2, cy - cw * 0.5); ctx.lineTo(X + cw, cy - cw); ctx.lineTo(X + cw, cy); ctx.closePath(); ctx.fill();
+      }
     }
     function bubble(x, z, y, text, bg) {
       const p = proj(x, z, y);
@@ -172,21 +194,45 @@
     }
 
     function draw(t) {
-      // sky and grass
+      // sky with soft clouds
       const sky = ctx.createLinearGradient(0, 0, 0, HOR);
-      sky.addColorStop(0, '#6b8cff'); sky.addColorStop(1, '#c7d6ff');
+      sky.addColorStop(0, '#3f8cff'); sky.addColorStop(1, '#bfe3ff');
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, HOR + 1);
-      ctx.fillStyle = '#5fbf6a'; ctx.fillRect(0, HOR, W, H - HOR);
-      // road
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      [[0.15, 0.35, 1], [0.55, 0.2, 1.3], [0.85, 0.45, 0.9]].forEach(([fx, fy, k]) => {
+        const x = ((fx * W + t * 6 * k) % (W + 120)) - 60, y = fy * HOR;
+        ctx.beginPath(); ctx.arc(x, y, 14 * k, 0, 7); ctx.arc(x + 16 * k, y - 6 * k, 17 * k, 0, 7); ctx.arc(x + 34 * k, y, 13 * k, 0, 7); ctx.fill();
+      });
+      // water on both sides, with ripples rushing past
+      const sea = ctx.createLinearGradient(0, HOR, 0, H);
+      sea.addColorStop(0, '#7fd3ff'); sea.addColorStop(1, '#1d8fe0');
+      ctx.fillStyle = sea; ctx.fillRect(0, HOR, W, H - HOR);
       const zNear = cz - CAM_BACK + 0.5, zFar = cz + 160;
-      const a = proj(-ROAD, zNear), b = proj(ROAD, zNear), c = proj(ROAD, zFar), d = proj(-ROAD, zFar);
-      quad([a, b, c, d], '#8c8aa3');
-      quad([proj(-ROAD - 0.25, zNear), a, d, proj(-ROAD - 0.25, zFar)], '#e8e6f2');
-      quad([b, proj(ROAD + 0.25, zNear), proj(ROAD + 0.25, zFar), c], '#e8e6f2');
+      ctx.fillStyle = 'rgba(255,255,255,.35)';
+      for (let z = Math.floor(zNear / 5) * 5; z < zNear + 70; z += 5) {
+        if (z < zNear) continue;
+        for (const side of [-1, 1]) {
+          const x = side * (ROAD + 2 + ((z * 7.3) % 9));
+          const p = proj(x, z); if (!p) continue;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * 0.6, p.s * 0.06, 0, 0, 7); ctx.fill();
+        }
+      }
+      // track: alternating tiles for a sense of speed
+      for (let z = Math.floor(zNear / 4) * 4; z < zFar; z += 4) {
+        const z0 = Math.max(z, zNear), z1 = z + 4;
+        quad([proj(-ROAD, z0), proj(ROAD, z0), proj(ROAD, z1), proj(-ROAD, z1)], (z / 4) % 2 ? '#e9e4ff' : '#dcd5fb');
+      }
+      // side walls with a top rail
+      for (const side of [-1, 1]) {
+        const xo = side * ROAD, xr = side * (ROAD + 0.3);
+        quad([proj(xo, zNear), proj(xr, zNear), proj(xr, zFar), proj(xo, zFar)], '#a99ee8');
+        quad([proj(xo, zNear, 0.35), proj(xo, zNear), proj(xo, zFar), proj(xo, zFar, 0.35)], '#8c7fe0');
+        quad([proj(xo, zNear, 0.35), proj(xr, zNear, 0.35), proj(xr, zFar, 0.35), proj(xo, zFar, 0.35)], '#ffffff');
+      }
       // centre dashes
       for (let z = Math.floor(zNear / 6) * 6; z < zFar; z += 6) {
         if (z < zNear) continue;
-        quad([proj(-0.08, z), proj(0.08, z), proj(0.08, z + 2.5), proj(-0.08, z + 2.5)], 'rgba(255,255,255,.7)');
+        quad([proj(-0.06, z), proj(0.06, z), proj(0.06, z + 2.5), proj(-0.06, z + 2.5)], 'rgba(140,127,224,.5)');
       }
       // finish line
       const fz = track.finish - 2;
@@ -207,12 +253,12 @@
           const r = (e.full ? 0.3 : 0.2) * Math.sqrt(i + 0.5), ang = i * 2.39996;
           const ex = e.full ? (((i * 0.618) % 1) * 2 - 1) * (ROAD - 0.3) : e.x + r * Math.cos(ang);
           const ez = e.full ? e.z + ((i * 0.37) % 1) * 1.2 : e.z + r * Math.sin(ang) * 0.8;
-          items.push({ z: ez, draw: () => figure(ex, ez, '#ff5e7a', 1, i, t) });
+          items.push({ z: ez, draw: () => figure(ex, ez, '#ff3b55', 1, i, t) });
         }
         items.push({ z: e.z - 1000, draw: () => bubble(e.x, e.z, 1.6, String(e.n), '#d6304d') });
       });
       if (track.finish < zFar) {
-        items.push({ z: track.finish + 1, draw: () => figure(0, track.finish + 1, '#c2203f', 3.2, 0, 0) });
+        items.push({ z: track.finish + 1, draw: () => figure(0, track.finish + 1, '#c2203f', 3.2, 0, t, true) });
         items.push({ z: -1001, draw: () => bubble(0, track.finish + 1, 3.6, 'BOSS ' + track.boss, '#8a1630') });
       }
       const m = Math.min(count, MAX_DRAWN);
@@ -220,7 +266,7 @@
         const r = 0.17 * Math.sqrt(i + 0.5), ang = i * 2.39996;
         const fx = Math.max(-ROAD + 0.15, Math.min(ROAD - 0.15, cx + r * Math.cos(ang)));
         const fzz = cz + r * Math.sin(ang) * 0.8;
-        items.push({ z: fzz, draw: () => figure(fx, fzz, '#3f9dff', 1, i, t) });
+        items.push({ z: fzz, draw: () => figure(fx, fzz, '#2f8bff', 1, i, t) });
       }
       if (mode !== 'end' || count > 0) items.push({ z: -1002, draw: () => bubble(cx, cz, 1.5 + crowdRadius() * 0.4, String(count), '#1f6fd6') });
       items.sort((p, q) => {
@@ -254,23 +300,32 @@
         ctx.fillText('Drag to run  👆', W / 2, H * 0.42);
       }
     }
+    // Glass gate panels with glowing frames and a big number
     function drawGate(g) {
       g.ops.forEach((op, side) => {
-        const x0 = side === 0 ? -ROAD : 0.05, x1 = side === 0 ? -0.05 : ROAD;
+        const x0 = side === 0 ? -ROAD : 0.08, x1 = side === 0 ? -0.08 : ROAD;
         const used = g.used !== -1;
-        const col = good(op) ? (used ? 'rgba(80,160,255,.15)' : 'rgba(60,150,255,.55)') : (used ? 'rgba(255,80,110,.15)' : 'rgba(255,70,100,.55)');
-        const p0 = proj(x0, g.z), p1 = proj(x1, g.z), p2 = proj(x1, g.z, 2.2), p3 = proj(x0, g.z, 2.2);
+        const p0 = proj(x0, g.z), p1 = proj(x1, g.z), p2 = proj(x1, g.z, 2.4), p3 = proj(x0, g.z, 2.4);
         if (!p0) return;
-        quad([p0, p1, p2, p3], col);
-        ctx.fillStyle = good(op) ? '#1f6fd6' : '#b0213b';
-        const pw = Math.max(2, p0.s * 0.12);
+        const ok = good(op);
+        const base = ok ? [40, 140, 255] : [255, 50, 80];
+        const a = used ? 0.12 : 0.55;
+        const grad = ctx.createLinearGradient(0, p3.y, 0, p0.y);
+        grad.addColorStop(0, `rgba(${base},${a * 0.5})`); grad.addColorStop(1, `rgba(${base},${a})`);
+        quad([p0, p1, p2, p3], grad);
+        // shine stripe
+        quad([proj(x0 + 0.3, g.z, 0.2), proj(x0 + 0.6, g.z, 0.2), proj(x0 + 1.1, g.z, 2.2), proj(x0 + 0.8, g.z, 2.2)], `rgba(255,255,255,${used ? 0.05 : 0.18})`);
+        const frame = ok ? '#1b6fe0' : '#d01c3e', pw = Math.max(2, p0.s * 0.16);
+        ctx.fillStyle = frame;
         ctx.fillRect(p0.x - pw / 2, p3.y, pw, p0.y - p3.y); ctx.fillRect(p1.x - pw / 2, p2.y, pw, p1.y - p2.y);
-        ctx.fillRect(p3.x, p3.y - pw, p2.x - p3.x, pw);
+        ctx.fillRect(p3.x - pw / 2, p3.y - pw, p2.x - p3.x + pw, pw * 1.4);
         if (!used || g.used !== side) {
-          const fs = Math.max(10, p0.s * 0.9);
+          const fs = Math.max(10, p0.s * 1.0);
           ctx.font = `900 ${fs}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#fff'; ctx.globalAlpha = used ? 0.35 : 1;
-          ctx.fillText(label(op), (p0.x + p1.x) / 2, (p0.y + p3.y) / 2);
+          ctx.globalAlpha = used ? 0.35 : 1;
+          ctx.lineWidth = Math.max(2, fs * 0.14); ctx.strokeStyle = frame;
+          const tx = (p0.x + p1.x) / 2, ty = (p0.y + p3.y) / 2;
+          ctx.strokeText(label(op), tx, ty); ctx.fillStyle = '#fff'; ctx.fillText(label(op), tx, ty);
           ctx.globalAlpha = 1;
         }
       });

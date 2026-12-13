@@ -2,8 +2,8 @@
 (function () {
   const { store, el, overlay, toast, buzz } = window.Arcade;
   const CAP = 4;
-  const COLORS = ['#ff5e7a', '#ffcc4d', '#5fe0a0', '#4fb4ff', '#b18cff', '#ff9a3d',
-    '#4de0d6', '#ff8ad8', '#9be34d', '#f4f1ff', '#7a7f99', '#c9864a'];
+  const COLORS = ['#ff2e4d', '#ffd21f', '#2ed36b', '#2a8cff', '#9a4dff', '#ff8a1f',
+    '#19d3c5', '#ff5fc4', '#9be22d', '#f2f0ff', '#6b6f85', '#a0612b'];
 
   const top = (t) => t[t.length - 1];
   const uniform = (t) => t.every((x) => x === t[0]);
@@ -111,14 +111,31 @@
       render();
     }
 
+    let busy = false, unit = 30, tubeW = 44;
     function layout() {
       const n = tubes.length;
       const W = board.clientWidth || stage.clientWidth, H = board.clientHeight || stage.clientHeight * 0.7;
       const rows = n > 7 ? 2 : 1;
       const perRow = Math.ceil(n / rows);
-      const byW = (W - (perRow - 1) * 14) / perRow - 14;
-      const byH = ((H - (rows - 1) * 18 - 20) / rows - 30) / (CAP + 0.6);
-      return Math.max(16, Math.floor(Math.min(46, byW, byH)));
+      tubeW = Math.max(26, Math.min(56, (W - (perRow - 1) * 14) / perRow - 4));
+      unit = Math.max(18, Math.min(46, ((H - (rows - 1) * 34 - 30) / rows - 24) / CAP));
+    }
+
+    // Draw the liquid inside one tube: same colours next to each other merge into one band
+    function fillTube(node, t, lift) {
+      const liquid = node.querySelector('.liquid');
+      liquid.innerHTML = '';
+      for (let j = 0; j < t.length;) {
+        let k = j; while (k < t.length && t[k] === t[j]) k++;
+        const band = el('div', 'band');
+        band.style.height = (k - j) * unit + 'px';
+        band.style.setProperty('--c', COLORS[t[j]]);
+        if (k === t.length) band.classList.add('surface');
+        liquid.appendChild(band);
+        j = k;
+      }
+      node.classList.toggle('done', isDone(t));
+      node.classList.toggle('sel', !!lift);
     }
 
     function render() {
@@ -126,56 +143,87 @@
       undoBtn.disabled = !history.length || !undos;
       undoBtn.textContent = '↶ Undo (' + undos + ')';
       addBtn.disabled = extraUsed;
-      const size = layout();
+      layout();
       board.innerHTML = '';
       const n = tubes.length;
       const rows = n > 7 ? 2 : 1;
       const perRow = Math.ceil(n / rows);
-      board.style.maxWidth = (perRow * (size + 14 + 14)) + 'px';
+      board.style.maxWidth = perRow * (tubeW + 16) + 'px';
       board.style.margin = '0 auto';
+      board.style.rowGap = '34px';
       tubes.forEach((t, i) => {
-        const tube = el('div', 'tube' + (i === sel ? ' sel' : '') + (isDone(t) ? ' done' : ''));
-        tube.style.width = size + 14 + 'px';
-        tube.style.height = (size + 3) * CAP + size * 0.6 + 'px';
-        const lifting = i === sel ? countTop(t) : 0;
-        t.forEach((c, j) => {
-          const b = el('div', 'ball' + (j >= t.length - lifting ? ' lift' : ''));
-          b.style.width = b.style.height = size + 'px';
-          b.style.background = COLORS[c];
-          tube.appendChild(b);
-        });
-        tube.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(i, tube); });
+        const tube = el('div', 'tube', '<div class="liquid"></div><i class="glare"></i>');
+        tube.style.width = tubeW + 'px';
+        tube.style.height = unit * CAP + 22 + 'px';
+        fillTube(tube, t, i === sel);
+        tube.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(i); });
         board.appendChild(tube);
       });
     }
-    function countTop(t) {
-      let k = 0;
-      for (let j = t.length - 1; j >= 0 && t[j] === top(t); j--) k++;
-      return k;
-    }
+    const tubeEl = (i) => board.children[i];
 
-    function tap(i, node) {
+    function tap(i) {
+      if (busy) return;
       if (sel === -1) {
-        if (tubes[i].length && !isDone(tubes[i])) { sel = i; buzz(5); }
-        render();
+        if (tubes[i].length && !isDone(tubes[i])) { sel = i; buzz(5); fillTube(tubeEl(i), tubes[i], true); }
         return;
       }
-      if (sel === i) { sel = -1; render(); return; }
-      if (canMove(tubes, sel, i)) {
+      const from = sel;
+      if (from === i) { sel = -1; fillTube(tubeEl(i), tubes[i], false); return; }
+      if (canMove(tubes, from, i)) {
         history.push(tubes.map((t) => t.slice()));
-        doMove(tubes, sel, i);
         sel = -1;
-        buzz(10);
-        save();
-        render();
-        if (isDone(tubes[i])) buzz(30);
-        if (solved(tubes)) win();
+        pour(from, i);
       } else if (tubes[i].length && !isDone(tubes[i])) {
-        sel = i; render();
+        fillTube(tubeEl(from), tubes[from], false);
+        sel = i; fillTube(tubeEl(i), tubes[i], true);
       } else {
+        const node = tubeEl(i);
         node.classList.remove('shake'); void node.offsetWidth; node.classList.add('shake');
-        sel = -1; setTimeout(render, 300);
+        fillTube(tubeEl(from), tubes[from], false); sel = -1;
       }
+    }
+
+    // Animate: lift the source tube over the target, tilt it, pour a stream, put it back
+    function pour(a, b) {
+      busy = true;
+      const src = tubeEl(a), dst = tubeEl(b);
+      const rs = src.getBoundingClientRect(), rd = dst.getBoundingClientRect();
+      const left = rd.left < rs.left;
+      // tip from the mouth: pivot at the top, mouth ends up just beside the target's opening
+      const dx = rd.left - rs.left + (left ? rd.width * 0.45 : -rd.width * 0.45);
+      const dy = rd.top - rs.top - 26;
+      src.classList.remove('sel');
+      src.style.zIndex = 20;
+      src.style.transformOrigin = '50% 0';
+      src.style.transition = 'transform .28s ease-in-out';
+      src.style.transform = `translate(${dx}px, ${dy}px) rotate(${left ? -75 : 75}deg)`;
+      const color = COLORS[top(tubes[a])];
+      setTimeout(() => {
+        const stream = el('div', 'stream');
+        const br = board.getBoundingClientRect();
+        stream.style.background = color;
+        stream.style.left = rd.left - br.left + rd.width / 2 - 3 + 'px';
+        stream.style.top = rd.top - br.top - 20 + 'px';
+        stream.style.height = rd.height - 8 + 'px';
+        board.appendChild(stream);
+        doMove(tubes, a, b);
+        fillTube(src, tubes[a], false);
+        fillTube(dst, tubes[b], false);
+        buzz(10);
+        setTimeout(() => {
+          stream.remove();
+          src.style.transform = '';
+          setTimeout(() => {
+            src.style.zIndex = ''; src.style.transition = ''; src.style.transformOrigin = '';
+            busy = false;
+            save();
+            undoBtn.disabled = !history.length || !undos;
+            if (isDone(tubes[b])) { buzz(30); dst.classList.add('pop'); }
+            if (solved(tubes)) win();
+          }, 280);
+        }, 320);
+      }, 300);
     }
 
     function win() {
@@ -191,16 +239,17 @@
     }
 
     undoBtn.onclick = () => {
-      if (!history.length || !undos) return;
+      if (busy || !history.length || !undos) return;
       undos--;
       tubes = history.pop(); sel = -1; save(); render();
     };
     restartBtn.onclick = () => {
+      if (busy) return;
       tubes = initial.map((t) => t.slice());
       extraUsed = false; undos = UNDOS; history = []; sel = -1; save(); render();
     };
     addBtn.onclick = () => {
-      if (extraUsed) return;
+      if (busy || extraUsed) return;
       extraUsed = true;
       history.push(tubes.map((t) => t.slice()));
       tubes.push([]);
@@ -212,7 +261,7 @@
       render();
     } else startLevel(level);
 
-    const ro = new ResizeObserver(() => render());
+    const ro = new ResizeObserver(() => { if (!busy) render(); });
     ro.observe(board);
     return () => ro.disconnect();
   }

@@ -115,6 +115,7 @@
         d.style.height = tileSize * 1.1 - 3 + 'px';
         d.style.fontSize = tileSize * 0.58 + 'px';
         d.style.zIndex = t.z * 100 + t.y;
+        d.dataset.id = t.id;
         d.addEventListener('pointerdown', (e) => { e.preventDefault(); pick(t); });
         boardEl.appendChild(d);
       }
@@ -125,7 +126,8 @@
         const s = el('div', 'slot');
         s.style.width = slot + 'px'; s.style.height = slot * 1.1 + 'px';
         if (tray[i]) {
-          const tt = el('div', 'tile' + (tray[i].vanish ? ' vanish' : ''), tray[i].icon);
+          const tt = el('div', 'tile' + (tray[i].vanish ? ' vanish' : '') + (tray[i].arrive ? ' arriving' : ''), tray[i].icon);
+          tt.dataset.id = tray[i].id;
           tt.style.fontSize = slot * 0.6 + 'px';
           s.appendChild(tt);
         }
@@ -145,15 +147,21 @@
       if (busy || over || t.gone || covered(t) || tray.length >= TRAY) return;
       history.push(snapshot());
       if (history.length > 20) history.shift();
+      const fromNode = boardEl.querySelector(`[data-id="${t.id}"]`);
+      const fromRect = fromNode && fromNode.getBoundingClientRect();
+      const fontSize = fromNode ? fromNode.style.fontSize : '24px';
       t.gone = true;
       // insert next to matching icons
       let idx = tray.length;
       for (let i = tray.length - 1; i >= 0; i--) if (tray[i].icon === t.icon) { idx = i + 1; break; }
-      tray.splice(idx, 0, { id: t.id, icon: t.icon });
+      const item = { id: t.id, icon: t.icon, arrive: true };
+      tray.splice(idx, 0, item);
       buzz(6);
       const same = tray.filter((x) => x.icon === t.icon);
       if (same.length >= 3) {
         busy = true;
+        render(); fly(fromRect, item, fontSize);
+        setTimeout(() => {
         same.slice(0, 3).forEach((x) => (x.vanish = true));
         render();
         setTimeout(() => {
@@ -164,9 +172,25 @@
           buzz(20);
           save(); render(); check();
         }, 260);
+        }, 230);
       } else {
-        save(); render(); check();
+        save(); render(); fly(fromRect, item, fontSize); check();
       }
+    }
+
+    // A copy of the tile glides from the board into its tray slot
+    function fly(fromRect, item, fontSize) {
+      const target = trayEl.querySelector(`[data-id="${item.id}"]`);
+      const land = () => { item.arrive = false; const n = trayEl.querySelector(`[data-id="${item.id}"]`); if (n) n.classList.remove('arriving'); };
+      if (!fromRect || !target) return land();
+      const to = target.getBoundingClientRect();
+      const f = el('div', 'tile flyer', item.icon);
+      Object.assign(f.style, { left: fromRect.left + 'px', top: fromRect.top + 'px', width: fromRect.width + 'px', height: fromRect.height + 'px', fontSize });
+      document.body.appendChild(f);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        f.style.transform = `translate(${to.left - fromRect.left}px, ${to.top - fromRect.top}px) scale(${to.width / fromRect.width}, ${to.height / fromRect.height})`;
+      }));
+      setTimeout(() => { f.remove(); land(); }, 210);
     }
 
     function check() {
@@ -222,7 +246,7 @@
     };
 
     if (saved && saved.level === level && saved.tiles) {
-      tiles = saved.tiles; tray = saved.tray.filter((x) => !x.vanish); tools = saved.tools; history = [];
+      tiles = saved.tiles; tray = saved.tray.filter((x) => !x.vanish).map((x) => ({ ...x, arrive: false })); tools = saved.tools; history = [];
       render(); check();
     } else startLevel(level);
 
