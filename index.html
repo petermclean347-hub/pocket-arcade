@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Arcade">
+<meta name="theme-color" content="#14121f">
+<title>Pocket Arcade</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <section id="menu" class="screen">
+    <header class="menu-head">
+      <h1>Pocket Arcade</h1>
+      <p>No ads. No internet. Just games.</p>
+    </header>
+    <div class="cards">
+      <button class="card" data-game="parking">
+        <span class="card-art art-parking"><i></i><i></i><i></i><i></i></span>
+        <span class="card-text"><b>Parking</b><small>Unblock the lot, one car at a time</small><em data-best="parking"></em></span>
+      </button>
+      <button class="card" data-game="crowd">
+        <span class="card-art art-crowd"><i>+10</i><i>×2</i><b></b><b></b><b></b><b></b><b></b></span>
+        <span class="card-text"><b>Crowd Run</b><small>Grow your crowd through the gates</small><em data-best="crowd"></em></span>
+      </button>
+      <button class="card" data-game="blocks">
+        <span class="card-art art-blocks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="card-text"><b>Blocks</b><small>Fill lines to clear the board</small><em data-best="blocks"></em></span>
+      </button>
+      <button class="card" data-game="pour">
+        <span class="card-art art-pour"><i></i><i></i><i></i></span>
+        <span class="card-text"><b>Pour</b><small>Sort the colours into tubes</small><em data-best="pour"></em></span>
+      </button>
+      <button class="card" data-game="triples">
+        <span class="card-art art-triples"><i>🍓</i><i>🍓</i><i>🍓</i></span>
+        <span class="card-text"><b>Triples</b><small>Match three tiles of a kind</small><em data-best="triples"></em></span>
+      </button>
+    </div>
+    <footer class="menu-foot" id="offline-status"></footer>
+  </section>
+
+  <section id="game" class="screen hidden">
+    <header class="bar">
+      <button class="icon-btn" id="back" aria-label="Back">‹</button>
+      <div class="bar-title" id="game-title"></div>
+      <div class="bar-right" id="bar-right"></div>
+    </header>
+    <div id="stage"></div>
+  </section>
+</div>
+<script src="app.js"></script>
+<script src="games/blocks.js"></script>
+<script src="games/pour.js"></script>
+<script src="games/triples.js"></script>
+<script src="games/parking.js"></script>
+<script src="games/crowd.js"></script>
+</body>
+</html>
