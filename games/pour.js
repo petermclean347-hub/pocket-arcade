@@ -29,7 +29,7 @@
     const key = (ts) => ts.map((t) => t.join(',')).sort().join('|');
     function dfs(ts) {
       if (solved(ts)) return true;
-      if (++nodes > 40000) return null;
+      if (++nodes > 150000) return null;
       const k = key(ts);
       if (seen.has(k)) return false;
       seen.add(k);
@@ -51,7 +51,7 @@
 
   function generate(level) {
     const colors = Math.min(5 + Math.floor((level - 1) / 2), COLORS.length);
-    for (let attempt = 0; attempt < 200; attempt++) {
+    for (let attempt = 0; ; attempt++) {
       const balls = [];
       for (let c = 0; c < colors; c++) for (let i = 0; i < CAP; i++) balls.push(c);
       for (let i = balls.length - 1; i > 0; i--) {
@@ -62,15 +62,10 @@
       for (let c = 0; c < colors; c++) tubes.push(balls.slice(c * CAP, c * CAP + CAP));
       tubes.push([], []);
       if (tubes.some((t) => isDone(t))) continue;
+      // Only a layout the solver has actually finished is used, so every level can be beaten
       if (solvable(tubes.map((t) => t.slice()))) return tubes;
+      if (attempt > 2000) throw new Error('could not build a level');
     }
-    // Fallback (practically never reached)
-    const tubes = [];
-    for (let c = 0; c < colors; c++) tubes.push([]);
-    let i = 0;
-    for (let r = 0; r < CAP; r++) for (let c = 0; c < colors; c++) tubes[(c + r) % colors].push(c);
-    tubes.push([], []);
-    return tubes;
   }
 
   function mount(stage, { barRight }) {
@@ -269,6 +264,7 @@
   window.Arcade.register('pour', {
     title: 'Pour',
     mount,
+    _test: { generate, solvable, canMove, doMove, solved },
     bestLabel: () => { const l = store.get('pour:level', 1); return l > 1 ? 'Level ' + l : ''; },
   });
 })();

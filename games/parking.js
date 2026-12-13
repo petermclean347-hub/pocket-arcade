@@ -194,6 +194,7 @@
   window.Arcade.register('parking', {
     title: 'Parking',
     mount,
+    _test: { generate, cellsOf, pathOf },
     bestLabel: () => { const l = store.get('parking:level', 1); return l > 1 ? 'Level ' + l : ''; },
   });
 })();

@@ -22,18 +22,22 @@
       const mkBad = () => (Math.random() < 0.4 && best >= 6 ? { t: '÷', v: 2 } : { t: '-', v: ri(5, 10 + level * 3 + i * 3) });
       const r = Math.random();
       const pair = i === 0 ? [mkGood(), mkGood()] : r < 0.2 ? [mkBad(), mkBad()] : r < 0.85 ? [mkGood(), mkBad()] : [mkGood(), mkGood()];
+      // never leave a row where even the better gate wipes most of the crowd out
+      if (Math.max(apply(best, pair[0]), apply(best, pair[1])) < Math.max(3, best * 0.6)) pair[0] = mkGood();
       if (Math.random() < 0.5) pair.reverse();
       track.gates.push({ z, ops: pair, used: -1 });
       best = Math.max(apply(best, pair[0]), apply(best, pair[1]));
       if (i >= 1 && i < rows - 1 && Math.random() < 0.85) {
-        const full = Math.random() < 0.35;
-        const n = Math.max(2, Math.round(best * (full ? 0.22 : 0.45) * (0.7 + Math.random() * 0.6)));
+        const full = Math.random() < 0.35 && best > 6;
+        let n = Math.max(2, Math.round(best * (full ? 0.22 : 0.45) * (0.7 + Math.random() * 0.6)));
+        if (full) n = Math.min(n, best - 3); // a wall you can't dodge must never wipe out a well-played crowd
         track.enemies.push({ z: z + GAP / 2, x: full ? 0 : (Math.random() < 0.5 ? -1.6 : 1.6), n, alive: true, full });
-        if (full) best = Math.max(1, best - n);
+        if (full) best -= n;
       }
     }
     track.finish = 30 + rows * GAP + 10;
-    track.boss = Math.max(8, Math.round(best * (0.68 + Math.min(level, 10) * 0.02)));
+    track.boss = Math.min(best - 1, Math.max(8, Math.round(best * (0.68 + Math.min(level, 10) * 0.02))));
+    track.best = best;
     return track;
   }
 
@@ -94,7 +98,7 @@
       const R = crowdRadius();
       for (const e of track.enemies) {
         if (!e.alive) continue;
-        const er = e.full ? ROAD : 0.2 * Math.sqrt(e.n) + 0.35;
+        const er = e.full ? ROAD : Math.min(1.3, 0.2 * Math.sqrt(e.n) + 0.35);
         if (cz >= e.z - er * 0.6 && cz < e.z + er && Math.abs(cx - e.x) < R * 0.7 + er) {
           e.alive = false;
           const lost = Math.min(count, e.n);
@@ -250,7 +254,7 @@
         if (!e.alive || e.z < zNear || e.z > zFar) return;
         const m = Math.min(e.n, 80);
         for (let i = 0; i < m; i++) {
-          const r = (e.full ? 0.3 : 0.2) * Math.sqrt(i + 0.5), ang = i * 2.39996;
+          const r = e.full ? 0.3 * Math.sqrt(i + 0.5) : Math.min(1.2, 0.2 * Math.sqrt(i + 0.5)), ang = i * 2.39996;
           const ex = e.full ? (((i * 0.618) % 1) * 2 - 1) * (ROAD - 0.3) : e.x + r * Math.cos(ang);
           const ez = e.full ? e.z + ((i * 0.37) % 1) * 1.2 : e.z + r * Math.sin(ang) * 0.8;
           items.push({ z: ez, draw: () => figure(ex, ez, '#ff3b55', 1, i, t) });
@@ -370,6 +374,7 @@
   window.Arcade.register('crowd', {
     title: 'Crowd Run',
     mount,
+    _test: { generate, apply },
     bestLabel: () => { const l = store.get('crowd:level', 1); return l > 1 ? 'Level ' + l : ''; },
   });
 })();

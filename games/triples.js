@@ -43,14 +43,45 @@
     const pool = [];
     const iconSet = shuffle(ICONS.slice()).slice(0, types);
     for (let i = 0; i < tiles.length / 3; i++) { const ic = iconSet[i % types]; pool.push(ic, ic, ic); }
-    shuffle(pool);
-    tiles = tiles.map((t, i) => ({ id: i, x: t.x, y: t.y, z: t.z, icon: pool[i], gone: false }));
+    tiles = tiles.map((t, i) => ({ id: i, x: t.x, y: t.y, z: t.z, icon: null, gone: false }));
+    const order = assignSolvable(tiles, pool, []);
+    Object.defineProperty(tiles, 'winningOrder', { value: order.map((t) => t.id) }); // for testing
     return tiles;
+  }
+
+  const blocks = (o, t) => o !== t && o.z > t.z && Math.abs(o.x - t.x) < 2 && Math.abs(o.y - t.y) < 2;
+  // Guarantee a win: pick a random order in which the tiles can actually be removed
+  // (always taking an uncovered one), then give consecutive tiles in that order the
+  // same picture. Anything already waiting in the tray gets finished first.
+  function assignSolvable(live, pool, tray) {
+    const rest = live.slice(), order = [];
+    while (rest.length) {
+      const free = rest.filter((t) => !rest.some((o) => blocks(o, t)));
+      const pick = free[rand(free.length)];
+      order.push(pick); rest.splice(rest.indexOf(pick), 1);
+    }
+    const counts = {};
+    pool.forEach((ic) => (counts[ic] = (counts[ic] || 0) + 1));
+    const inTray = {};
+    tray.forEach((x) => (inTray[x.icon] = (inTray[x.icon] || 0) + 1));
+    const seq = [];
+    Object.entries(inTray).sort((a, b) => b[1] - a[1]).forEach(([ic, c]) => {
+      for (let k = 0; k < (3 - (c % 3)) % 3 && counts[ic] > 0; k++) { seq.push(ic); counts[ic]--; }
+    });
+    const triples = [], loose = [];
+    Object.entries(counts).forEach(([ic, c]) => {
+      for (let k = 0; k < Math.floor(c / 3); k++) triples.push(ic);
+      for (let k = 0; k < c % 3; k++) loose.push(ic);
+    });
+    shuffle(triples).forEach((ic) => seq.push(ic, ic, ic));
+    seq.push(...loose);
+    order.forEach((t, i) => (t.icon = seq[i]));
+    return order;
   }
 
   function mount(stage, { barRight }) {
     let level = store.get('triples:level', 1);
-    let saved = store.get('triples:state', null);
+    let saved = store.get('triples:state2', null);
     let tiles, tray, tools, history, busy = false, over = false;
 
     const wrap = el('div', 'tri-wrap');
@@ -72,7 +103,7 @@
     });
     barRight.appendChild(restart);
 
-    function save() { store.set('triples:state', { level, tiles, tray, tools }); }
+    function save() { store.set('triples:state2', { level, tiles, tray, tools }); }
 
     function startLevel(n) {
       level = n; store.set('triples:level', level);
@@ -197,7 +228,7 @@
       if (!tiles.some((t) => !t.gone) && !tray.length) {
         over = true;
         store.set('triples:level', level + 1);
-        store.del('triples:state');
+        store.del('triples:state2');
         toast(stage, 'Cleared!');
         setTimeout(() => overlay(stage, {
           title: 'Level ' + level + ' cleared', text: 'Nice matching!',
@@ -225,8 +256,7 @@
     shuffleBtn.onclick = () => {
       if (!tools.shuffle || busy) return;
       const live = tiles.filter((t) => !t.gone);
-      const icons = shuffle(live.map((t) => t.icon));
-      live.forEach((t, i) => (t.icon = icons[i]));
+      assignSolvable(live, live.map((t) => t.icon), tray); // reshuffle into a winnable layout
       tools.shuffle--; history = [];
       save(); render();
     };
@@ -258,6 +288,7 @@
   window.Arcade.register('triples', {
     title: 'Triples',
     mount,
+    _test: { generate, assignSolvable, blocks },
     bestLabel: () => { const l = store.get('triples:level', 1); return l > 1 ? 'Level ' + l : ''; },
   });
 })();
