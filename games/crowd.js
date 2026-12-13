@@ -2,7 +2,7 @@
 (function () {
   const { store, el, overlay, toast, buzz } = window.Arcade;
   const ROAD = 3;         // road spans x in [-ROAD, ROAD]
-  const SPEED = 13;       // units per second
+  const SPEED = 16;       // units per second
   const GAP = 26;         // distance between gate rows
   const CAM_BACK = 7;     // camera distance behind the crowd
   const MAX_DRAWN = 150;
@@ -13,26 +13,27 @@
   const label = (op) => (op.t === '+' ? '+' : op.t === '-' ? '−' : op.t === 'x' ? '×' : '÷') + op.v;
 
   function generate(level) {
-    const rows = Math.min(6 + level, 14);
+    const rows = Math.min(8 + level, 16);
     const track = { gates: [], enemies: [], finish: 0, boss: 0 };
     let best = 1; // count if the player always picks the better gate and dodges everything
     for (let i = 0; i < rows; i++) {
       const z = 30 + i * GAP;
-      const mkGood = () => (Math.random() < 0.28 && best >= 4 ? { t: 'x', v: Math.random() < 0.2 ? 3 : 2 } : { t: '+', v: ri(4, 8 + level * 2 + i * 2) });
-      const mkBad = () => (Math.random() < 0.3 && best >= 6 ? { t: '÷', v: 2 } : { t: '-', v: ri(3, 6 + level * 2 + i * 2) });
-      const pair = [mkGood(), i === 0 || Math.random() < 0.4 ? mkGood() : mkBad()];
+      const mkGood = () => (Math.random() < 0.28 && best >= 4 ? { t: 'x', v: Math.random() < 0.2 ? 3 : 2 } : { t: '+', v: ri(3, 6 + level + i * 2) });
+      const mkBad = () => (Math.random() < 0.4 && best >= 6 ? { t: '÷', v: 2 } : { t: '-', v: ri(5, 10 + level * 3 + i * 3) });
+      const r = Math.random();
+      const pair = i === 0 ? [mkGood(), mkGood()] : r < 0.2 ? [mkBad(), mkBad()] : r < 0.85 ? [mkGood(), mkBad()] : [mkGood(), mkGood()];
       if (Math.random() < 0.5) pair.reverse();
       track.gates.push({ z, ops: pair, used: -1 });
       best = Math.max(apply(best, pair[0]), apply(best, pair[1]));
-      if (i >= 1 && i < rows - 1 && Math.random() < 0.6) {
-        const full = Math.random() < 0.25;
-        const n = Math.max(2, Math.round(best * (full ? 0.15 : 0.35) * (0.7 + Math.random() * 0.6)));
+      if (i >= 1 && i < rows - 1 && Math.random() < 0.85) {
+        const full = Math.random() < 0.35;
+        const n = Math.max(2, Math.round(best * (full ? 0.22 : 0.45) * (0.7 + Math.random() * 0.6)));
         track.enemies.push({ z: z + GAP / 2, x: full ? 0 : (Math.random() < 0.5 ? -1.6 : 1.6), n, alive: true, full });
         if (full) best = Math.max(1, best - n);
       }
     }
     track.finish = 30 + rows * GAP + 10;
-    track.boss = Math.max(5, Math.round(best * (0.45 + Math.min(level, 10) * 0.02)));
+    track.boss = Math.max(8, Math.round(best * (0.68 + Math.min(level, 10) * 0.02)));
     return track;
   }
 

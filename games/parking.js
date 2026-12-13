@@ -23,15 +23,15 @@
   // Cars are added one at a time, each with a path clear of all earlier cars,
   // so removing them in reverse order always works: every level is solvable.
   function generate(level) {
-    const N = Math.min(6 + Math.floor((level - 1) / 3), 9);
-    const target = Math.floor((N * N * Math.min(0.55 + level * 0.02, 0.78)) / 2.3);
+    const N = Math.min(7 + Math.floor((level - 1) / 2), 10);
+    const target = Math.floor((N * N * Math.min(0.72 + level * 0.02, 0.9)) / 2.3);
     let bestSet = [];
     for (let round = 0; round < 6; round++) {
       const occ = Array.from({ length: N }, () => Array(N).fill(false));
       const cars = [];
-      for (let tries = 0; tries < 3000 && cars.length < target; tries++) {
+      for (let tries = 0; tries < 6000 && cars.length < target; tries++) {
         const dir = 'rldu'[Math.floor(Math.random() * 4)];
-        const len = Math.random() < 0.3 ? 3 : 2;
+        const len = Math.random() < 0.45 ? 3 : 2;
         const horiz = dir === 'l' || dir === 'r';
         const r = Math.floor(Math.random() * (horiz ? N : N - len + 1));
         const c = Math.floor(Math.random() * (horiz ? N - len + 1 : N));
@@ -51,16 +51,17 @@
   function mount(stage, { barRight }) {
     let level = store.get('parking:level', 1);
     let saved = store.get('parking:state', null);
-    let N, cars, moves = 0, done = false;
+    const LIVES = 3;
+    let N, cars, moves = 0, lives = LIVES, done = false;
 
     const wrap = el('div');
     wrap.style.cssText = 'height:100%;display:flex;flex-direction:column;';
-    const hud = el('div', 'hud', '<div><small>Level</small><b id="k-level"></b></div><div><small>Cars left</small><b id="k-left"></b></div><div><small>Taps</small><b id="k-moves"></b></div>');
+    const hud = el('div', 'hud', '<div><small>Level</small><b id="k-level"></b></div><div><small>Cars left</small><b id="k-left"></b></div><div><small>Bumps left</small><b id="k-moves"></b></div>');
     const area = el('div');
     area.style.cssText = 'flex:1;min-height:0;display:grid;place-items:center;';
     const lot = el('div', 'lot');
     area.appendChild(lot);
-    const hint = el('div', '', 'Tap a car to drive it in the direction it faces');
+    const hint = el('div', '', 'Tap a car to drive it out. Only 3 bumps allowed!');
     hint.style.cssText = 'text-align:center;color:var(--muted);font-size:13px;padding:8px 0 4px;';
     wrap.append(hud, area, hint);
     stage.appendChild(wrap);
@@ -73,19 +74,19 @@
     barRight.appendChild(restart);
 
     let initial = null;
-    function save() { store.set('parking:state', { level, N, cars, initial, moves }); }
+    function save() { store.set('parking:state', { level, N, cars, initial, moves, lives }); }
     function startLevel(n, sameLayout) {
       level = n; store.set('parking:level', level);
       if (sameLayout && initial) { cars = initial.map((c) => ({ ...c })); }
       else { const g = generate(level); N = g.N; cars = g.cars; initial = cars.map((c) => ({ ...c })); }
-      moves = 0; done = false;
+      moves = 0; lives = LIVES; done = false;
       save(); render();
     }
 
     let cell = 40;
     const nodes = new Map();
     function render() {
-      levelEl.textContent = level; leftEl.textContent = cars.length; movesEl.textContent = moves;
+      levelEl.textContent = level; leftEl.textContent = cars.length; movesEl.textContent = '❤️'.repeat(lives) || '—';
       const size = Math.min(area.clientWidth - 8, area.clientHeight - 8);
       cell = Math.floor(size / N);
       lot.style.width = lot.style.height = cell * N + 'px';
@@ -110,7 +111,7 @@
 
     function tap(car, node) {
       if (done || node.dataset.busy) return;
-      moves++; movesEl.textContent = moves;
+      moves++;
       const occ = new Set();
       cars.forEach((o) => { if (o !== car) cellsOf(o).forEach(([a, b]) => occ.add(a * 100 + b)); });
       const path = pathOf(car, N);
@@ -143,7 +144,16 @@
           node.style.transform = '';
           setTimeout(() => { node.classList.remove('hit'); delete node.dataset.busy; }, 260);
         }, (0.08 + free * 0.05) * 1000);
+        lives--;
+        movesEl.textContent = '❤️'.repeat(lives) || '—';
         save();
+        if (lives <= 0) {
+          done = true;
+          setTimeout(() => overlay(stage, {
+            title: 'Crashed out!', text: 'Three bumps and you\'re out. Plan your moves before tapping.',
+            buttons: [{ label: 'Try again', onClick: () => startLevel(level, true) }],
+          }), 450);
+        }
       }
     }
 
@@ -151,18 +161,19 @@
       done = true;
       store.set('parking:level', level + 1);
       store.del('parking:state');
-      const perfect = moves === initial.length;
+      const perfect = lives === LIVES;
       setTimeout(() => {
         toast(stage, perfect ? 'Perfect!' : 'Lot cleared!');
         setTimeout(() => overlay(stage, {
-          title: 'Level ' + level + ' cleared', text: perfect ? '⭐ No bumps at all!' : 'Taps: ' + moves + ' (perfect is ' + initial.length + ')',
+          title: 'Level ' + level + ' cleared', text: perfect ? '⭐ No bumps at all!' : 'Bumps left: ' + lives,
           buttons: [{ label: 'Next level', onClick: () => startLevel(level + 1) }],
         }), 600);
       }, 300);
     }
 
     if (saved && saved.level === level && saved.cars) {
-      N = saved.N; cars = saved.cars; initial = saved.initial; moves = saved.moves || 0;
+      N = saved.N; cars = saved.cars; initial = saved.initial; moves = saved.moves || 0; lives = saved.lives ?? LIVES;
+      if (lives <= 0) { cars = initial.map((c) => ({ ...c })); lives = LIVES; moves = 0; }
       requestAnimationFrame(render);
     } else requestAnimationFrame(() => startLevel(level));
 

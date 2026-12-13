@@ -9,9 +9,9 @@
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
   function generate(level) {
-    const types = Math.min(5 + level, ICONS.length);
-    const layers = Math.min(2 + Math.floor((level + 1) / 2), 6);
-    const target = Math.min(18 + level * 9, 120);
+    const types = Math.min(8 + level, ICONS.length);
+    const layers = Math.min(3 + Math.floor(level / 2), 7);
+    const target = Math.min(36 + level * 12, 150);
     // Candidate positions per layer, as mirrored left/right pairs for a tidy look
     const layerPairs = [];
     let full = 0;
@@ -77,7 +77,7 @@
     function startLevel(n) {
       level = n; store.set('triples:level', level);
       tiles = generate(level); tray = []; history = []; over = false; busy = false;
-      tools = { undo: 3, shuffle: 2, back: 1 };
+      tools = { undo: 1, shuffle: 1, back: 1 };
       save(); render();
     }
 

@@ -50,7 +50,7 @@
   }
 
   function generate(level) {
-    const colors = Math.min(3 + Math.floor((level - 1) / 2), COLORS.length);
+    const colors = Math.min(5 + Math.floor((level - 1) / 2), COLORS.length);
     for (let attempt = 0; attempt < 200; attempt++) {
       const balls = [];
       for (let c = 0; c < colors; c++) for (let i = 0; i < CAP; i++) balls.push(c);
@@ -76,7 +76,8 @@
   function mount(stage, { barRight }) {
     let saved = store.get('pour:state', null);
     let level = store.get('pour:level', 1);
-    let tubes, initial, extraUsed, history = [], sel = -1;
+    const UNDOS = 5;
+    let tubes, initial, extraUsed, undos = UNDOS, history = [], sel = -1;
 
     const wrap = el('div', 'pour-wrap');
     const hud = el('div', 'hud', '<div><small>Level</small><b id="p-level"></b></div>');
@@ -98,14 +99,14 @@
     });
     barRight.appendChild(skipBtn);
 
-    function save() { store.set('pour:state', { level, tubes, initial, extraUsed }); }
+    function save() { store.set('pour:state', { level, tubes, initial, extraUsed, undos }); }
 
     function startLevel(n) {
       level = n;
       store.set('pour:level', level);
       tubes = generate(level);
       initial = tubes.map((t) => t.slice());
-      extraUsed = false; history = []; sel = -1;
+      extraUsed = false; undos = UNDOS; history = []; sel = -1;
       save();
       render();
     }
@@ -122,7 +123,8 @@
 
     function render() {
       levelEl.textContent = level;
-      undoBtn.disabled = !history.length;
+      undoBtn.disabled = !history.length || !undos;
+      undoBtn.textContent = '↶ Undo (' + undos + ')';
       addBtn.disabled = extraUsed;
       const size = layout();
       board.innerHTML = '';
@@ -189,12 +191,13 @@
     }
 
     undoBtn.onclick = () => {
-      if (!history.length) return;
+      if (!history.length || !undos) return;
+      undos--;
       tubes = history.pop(); sel = -1; save(); render();
     };
     restartBtn.onclick = () => {
       tubes = initial.map((t) => t.slice());
-      extraUsed = false; history = []; sel = -1; save(); render();
+      extraUsed = false; undos = UNDOS; history = []; sel = -1; save(); render();
     };
     addBtn.onclick = () => {
       if (extraUsed) return;
@@ -205,7 +208,7 @@
     };
 
     if (saved && saved.level === level && saved.tubes) {
-      tubes = saved.tubes; initial = saved.initial; extraUsed = saved.extraUsed;
+      tubes = saved.tubes; initial = saved.initial; extraUsed = saved.extraUsed; undos = saved.undos ?? UNDOS;
       render();
     } else startLevel(level);
 

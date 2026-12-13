@@ -20,7 +20,7 @@
     [[0,0],[1,0],[2,0],[2,1],[2,2]], [[0,0],[0,1],[0,2],[1,2],[2,2]],
   ];
   // Smaller pieces appear a bit more often
-  const WEIGHTS = SHAPES.map((s) => (s.length <= 2 ? 3 : s.length <= 4 ? 4 : s.length === 9 ? 1 : 2));
+  const WEIGHTS = SHAPES.map((s) => (s.length <= 2 ? 1 : s.length <= 4 ? 4 : s.length === 9 ? 2 : 3));
   const TOTAL_W = WEIGHTS.reduce((a, b) => a + b, 0);
 
   function randomShape() {
@@ -86,12 +86,9 @@
       return false;
     }
     function fillTray() {
-      // Try to deal a set where at least one piece can be placed
+      // Pieces are dealt at random: no help when the board is crowded
       let set;
-      for (let tries = 0; tries < 30; tries++) {
-        set = [0, 1, 2].map(() => ({ s: randomShape(), color: Math.floor(Math.random() * COLORS.length) }));
-        if (set.some((p) => fitsAnywhere(SHAPES[p.s]))) break;
-      }
+      set = [0, 1, 2].map(() => ({ s: randomShape(), color: Math.floor(Math.random() * COLORS.length) }));
       state.tray = set;
     }
     function linesIfPlaced(shape, r, c) {
