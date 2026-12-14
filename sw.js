@@ -1,5 +1,5 @@
 // Caches the whole app so it runs with no connection. Bump VERSION after changing any file.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = 'pocket-arcade-' + VERSION;
 const FILES = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',

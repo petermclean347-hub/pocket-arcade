@@ -31,7 +31,7 @@
         const full = Math.random() < 0.35 && best > 6;
         let n = Math.max(2, Math.round(best * (full ? 0.22 : 0.45) * (0.7 + Math.random() * 0.6)));
         if (full) n = Math.min(n, best - 3); // a wall you can't dodge must never wipe out a well-played crowd
-        track.enemies.push({ z: z + GAP / 2, x: full ? 0 : (Math.random() < 0.5 ? -1.6 : 1.6), n, alive: true, full });
+        track.enemies.push({ z: z + GAP / 2, x: full ? 0 : (Math.random() < 0.5 ? -1.6 : 1.6), n, n0: n, alive: true, full });
         if (full) best -= n;
       }
     }
@@ -56,7 +56,7 @@
 
     function reset(newTrack) {
       if (newTrack || !track) track = generate(level);
-      else { track.gates.forEach((g) => (g.used = -1)); track.enemies.forEach((e) => (e.alive = true)); }
+      else { track.gates.forEach((g) => (g.used = -1)); track.enemies.forEach((e) => { e.alive = true; e.passed = false; e.n = e.n0; }); }
       count = 1; cx = 0; cz = 0; mode = 'ready'; particles = []; hits = [];
       lvl.textContent = 'Lv ' + level;
     }
@@ -79,6 +79,17 @@
     }
 
     // ---------- update ----------
+    const TOUCH = 0.32;           // how close two runners must be (sideways) to clash
+    const MAX_ENEMY_DRAWN = 80;
+    function crowdPos(i) {
+      const r = 0.17 * Math.sqrt(i + 0.5), ang = i * 2.39996;
+      return [Math.max(-ROAD + 0.15, Math.min(ROAD - 0.15, cx + r * Math.cos(ang))), cz + r * Math.sin(ang) * 0.8];
+    }
+    function enemyPos(e, i) {
+      const r = e.full ? 0.3 * Math.sqrt(i + 0.5) : Math.min(1.2, 0.2 * Math.sqrt(i + 0.5)), ang = i * 2.39996;
+      if (e.full) return [(((i * 0.618) % 1) * 2 - 1) * (ROAD - 0.3), e.z + ((i * 0.37) % 1) * 1.2];
+      return [e.x + r * Math.cos(ang), e.z + r * Math.sin(ang) * 0.8];
+    }
     function crowdRadius() { return 0.17 * Math.sqrt(Math.min(count, MAX_DRAWN)) + 0.25; }
     function update(dt) {
       if (mode !== 'run') return;
@@ -95,19 +106,27 @@
           if (count < before) flash = 0.25;
         }
       }
-      const R = crowdRadius();
       for (const e of track.enemies) {
-        if (!e.alive) continue;
-        const er = e.full ? ROAD : Math.min(1.3, 0.2 * Math.sqrt(e.n) + 0.35);
-        if (cz >= e.z - er * 0.6 && cz < e.z + er && Math.abs(cx - e.x) < R * 0.7 + er) {
-          e.alive = false;
-          const lost = Math.min(count, e.n);
-          count -= lost;
-          burst(e.x, e.z, '#ff5e7a', Math.min(30, 6 + lost));
-          hits.push({ text: '−' + lost, good: false, t: 0 });
-          flash = 0.3; buzz(50);
-          if (count <= 0) return lose();
-        }
+        if (!e.alive || e.passed || cz < e.z) continue;
+        e.passed = true;
+        // Only the runners that actually overlap the red group fight, one for one.
+        const mine = Math.min(count, MAX_DRAWN), theirs = Math.min(e.n, MAX_ENEMY_DRAWN);
+        const myX = [], theirX = [];
+        for (let i = 0; i < mine; i++) myX.push(crowdPos(i)[0]);
+        for (let i = 0; i < theirs; i++) theirX.push(enemyPos(e, i)[0]);
+        const touching = (x, others) => others.some((o) => Math.abs(o - x) < TOUCH);
+        const myHit = myX.filter((x) => touching(x, theirX)).length;
+        const theirHit = theirX.filter((x) => touching(x, myX)).length;
+        // each drawn figure stands for count/mine real people
+        const k = Math.min(Math.round((myHit / mine) * count), Math.round((theirHit / theirs) * e.n));
+        if (k <= 0) continue;
+        count -= k;
+        e.n -= k;
+        if (e.n <= 0) e.alive = false;
+        burst((cx + e.x) / 2, e.z, '#ff5e7a', Math.min(30, 6 + k));
+        hits.push({ text: '−' + k, good: false, t: 0 });
+        flash = 0.3; buzz(50);
+        if (count <= 0) return lose();
       }
       if (cz >= track.finish - 2) battle();
     }
@@ -252,11 +271,9 @@
       track.gates.forEach((g) => { if (g.z > zNear && g.z < zFar) items.push({ z: g.z, draw: () => drawGate(g) }); });
       track.enemies.forEach((e) => {
         if (!e.alive || e.z < zNear || e.z > zFar) return;
-        const m = Math.min(e.n, 80);
+        const m = Math.min(e.n, MAX_ENEMY_DRAWN);
         for (let i = 0; i < m; i++) {
-          const r = e.full ? 0.3 * Math.sqrt(i + 0.5) : Math.min(1.2, 0.2 * Math.sqrt(i + 0.5)), ang = i * 2.39996;
-          const ex = e.full ? (((i * 0.618) % 1) * 2 - 1) * (ROAD - 0.3) : e.x + r * Math.cos(ang);
-          const ez = e.full ? e.z + ((i * 0.37) % 1) * 1.2 : e.z + r * Math.sin(ang) * 0.8;
+          const [ex, ez] = enemyPos(e, i);
           items.push({ z: ez, draw: () => figure(ex, ez, '#ff3b55', 1, i, t) });
         }
         items.push({ z: e.z - 1000, draw: () => bubble(e.x, e.z, 1.6, String(e.n), '#d6304d') });
@@ -267,9 +284,7 @@
       }
       const m = Math.min(count, MAX_DRAWN);
       for (let i = 0; i < m; i++) {
-        const r = 0.17 * Math.sqrt(i + 0.5), ang = i * 2.39996;
-        const fx = Math.max(-ROAD + 0.15, Math.min(ROAD - 0.15, cx + r * Math.cos(ang)));
-        const fzz = cz + r * Math.sin(ang) * 0.8;
+        const [fx, fzz] = crowdPos(i);
         items.push({ z: fzz, draw: () => figure(fx, fzz, '#2f8bff', 1, i, t) });
       }
       if (mode !== 'end' || count > 0) items.push({ z: -1002, draw: () => bubble(cx, cz, 1.5 + crowdRadius() * 0.4, String(count), '#1f6fd6') });
