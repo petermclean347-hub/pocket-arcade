@@ -10,11 +10,18 @@
   const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
   const apply = (n, op) => Math.max(0, op.t === '+' ? n + op.v : op.t === '-' ? n - op.v : op.t === 'x' ? n * op.v : Math.floor(n / op.v));
   const good = (op) => op.t === '+' || op.t === 'x';
+  // Weapons you can run into on the track
+  const WEAPONS = {
+    blaster: { icon: '🔫', name: 'Blaster', secs: 5, color: '#ffd21f' },
+    swords:  { icon: '⚔️', name: 'Swords', secs: 7, color: '#d9e4ff' },
+    shield:  { icon: '🛡️', name: 'Shield', secs: 9, color: '#7fd3ff' },
+  };
+  const WEAPON_TYPES = Object.keys(WEAPONS);
   const label = (op) => (op.t === '+' ? '+' : op.t === '-' ? '−' : op.t === 'x' ? '×' : '÷') + op.v;
 
   function generate(level) {
     const rows = Math.min(8 + level, 16);
-    const track = { gates: [], enemies: [], finish: 0, boss: 0 };
+    const track = { gates: [], enemies: [], pickups: [], finish: 0, boss: 0 };
     let best = 1; // count if the player always picks the better gate and dodges everything
     for (let i = 0; i < rows; i++) {
       const z = 30 + i * GAP;
@@ -34,15 +41,22 @@
         track.enemies.push({ z: z + GAP / 2, x: full ? 0 : (Math.random() < 0.5 ? -1.6 : 1.6), n, n0: n, alive: true, full });
         if (full) best -= n;
       }
+      // weapon pickups sit on one side, after the red group and before the next gates
+      if (i >= 1 && i < rows - 1 && Math.random() < 0.5) {
+        const type = WEAPON_TYPES[Math.floor(Math.random() * WEAPON_TYPES.length)];
+        track.pickups.push({ z: z + GAP * 0.74, x: Math.random() < 0.5 ? -1.7 : 1.7, type, taken: false });
+      }
     }
     track.finish = 30 + rows * GAP + 10;
     track.boss = Math.min(best - 1, Math.max(8, Math.round(best * (0.68 + Math.min(level, 10) * 0.02))));
     track.best = best;
+    track.boss0 = track.boss;
     return track;
   }
 
   function mount(stage, { barRight }) {
     let level = store.get('crowd:level', 1);
+    let bullets = [], weapon = null, fireT = 0; // weapon: { type, left }
     let track, count, cx, cz, mode, particles, hits, raf = 0, last = 0, flash = 0;
 
     const canvas = el('canvas');
@@ -56,8 +70,8 @@
 
     function reset(newTrack) {
       if (newTrack || !track) track = generate(level);
-      else { track.gates.forEach((g) => (g.used = -1)); track.enemies.forEach((e) => { e.alive = true; e.passed = false; e.n = e.n0; }); }
-      count = 1; cx = 0; cz = 0; mode = 'ready'; particles = []; hits = [];
+      else { track.gates.forEach((g) => (g.used = -1)); track.enemies.forEach((e) => { e.alive = true; e.passed = false; e.n = e.n0; }); track.pickups.forEach((k) => (k.taken = false)); track.boss = track.boss0; }
+      count = 1; cx = 0; cz = 0; mode = 'ready'; particles = []; hits = []; bullets = []; weapon = null; fireT = 0;
       lvl.textContent = 'Lv ' + level;
     }
 
@@ -94,6 +108,50 @@
     function update(dt) {
       if (mode !== 'run') return;
       cz += SPEED * dt;
+      // weapon timer
+      if (weapon) { weapon.left -= dt; if (weapon.left <= 0) weapon = null; }
+      // pick up weapons you run through
+      for (const k of track.pickups) {
+        if (k.taken || cz < k.z) continue;
+        if (cz > k.z + 2) { k.taken = true; continue; }
+        if (Math.abs(cx - k.x) < crowdRadius() * 0.7 + 0.6) {
+          k.taken = true;
+          weapon = { type: k.type, left: WEAPONS[k.type].secs };
+          hits.push({ text: WEAPONS[k.type].icon + ' ' + WEAPONS[k.type].name + '!', good: true, t: 0 });
+          burst(k.x, k.z, WEAPONS[k.type].color, 18);
+          buzz(25);
+        }
+      }
+      // blaster: runners at the front keep firing ahead
+      if (weapon && weapon.type === 'blaster') {
+        fireT -= dt;
+        const shooters = Math.min(count, 6);
+        while (fireT <= 0) {
+          fireT += 0.16 / shooters;
+          const [bx0, bz0] = crowdPos(Math.floor(Math.random() * Math.min(count, MAX_DRAWN)));
+          bullets.push({ x: bx0, z: bz0 + 0.3, life: 1.1 });
+        }
+      }
+      for (const b of bullets) {
+        b.z += 42 * dt; b.life -= dt;
+        for (const e of track.enemies) {
+          if (!e.alive || b.life <= 0 || Math.abs(b.z - e.z) > 1.3) continue;
+          const theirs = Math.min(e.n, MAX_ENEMY_DRAWN);
+          for (let i = 0; i < theirs; i++) {
+            const [ex] = enemyPos(e, i);
+            if (Math.abs(ex - b.x) < 0.28) {
+              e.n -= 1; b.life = 0;
+              burst(ex, e.z, '#ff3b55', 4);
+              if (e.n <= 0) e.alive = false;
+              break;
+            }
+          }
+        }
+        if (b.life > 0 && b.z >= track.finish && Math.abs(b.x) < 1 && track.boss > 1) {
+          track.boss -= 1; b.life = 0; burst(0, track.finish + 1, '#ff3b55', 3);
+        }
+      }
+      bullets = bullets.filter((b) => b.life > 0);
       for (const g of track.gates) {
         if (g.used === -1 && cz >= g.z) {
           const side = cx < 0 ? 0 : 1;
@@ -118,14 +176,19 @@
         const myHit = myX.filter((x) => touching(x, theirX)).length;
         const theirHit = theirX.filter((x) => touching(x, myX)).length;
         // each drawn figure stands for count/mine real people
-        const k = Math.min(Math.round((myHit / mine) * count), Math.round((theirHit / theirs) * e.n));
-        if (k <= 0) continue;
+        const myT = Math.round((myHit / mine) * count), theirT = Math.round((theirHit / theirs) * e.n);
+        let kill = Math.min(myT, theirT), k = kill; // k = runners you lose
+        if (weapon && weapon.type === 'swords') { kill = Math.min(theirT, myT * 2); k = Math.ceil(kill / 2); }
+        if (weapon && weapon.type === 'shield' && kill > 0) {
+          k = 0; weapon = null; // the shield soaks up this whole clash, then breaks
+          hits.push({ text: '🛡️ Blocked!', good: true, t: 0 });
+        }
+        if (kill <= 0) continue;
         count -= k;
-        e.n -= k;
+        e.n -= kill;
         if (e.n <= 0) e.alive = false;
         burst((cx + e.x) / 2, e.z, '#ff5e7a', Math.min(30, 6 + k));
-        hits.push({ text: '−' + k, good: false, t: 0 });
-        flash = 0.3; buzz(50);
+        if (k > 0) { hits.push({ text: '−' + k, good: false, t: 0 }); flash = 0.3; buzz(50); }
         if (count <= 0) return lose();
       }
       if (cz >= track.finish - 2) battle();
@@ -137,10 +200,11 @@
     }
     function battle() {
       mode = 'end';
-      const won = count > track.boss;
+      const power = weapon && weapon.type === 'swords' ? count * 2 : count;
+      const won = power > track.boss;
       burst(0, track.finish, won ? '#ff5e7a' : '#4fb4ff', 40);
       buzz(won ? 40 : 80);
-      const left = count - track.boss;
+      const left = Math.max(1, Math.min(count, power - track.boss));
       if (won) {
         store.set('crowd:level', level + 1);
         const best = store.get('crowd:best', 0);
@@ -167,7 +231,7 @@
 
     // ---------- draw ----------
     // Running stick figure with swinging arms and legs
-    function figure(x, z, color, scale, phase, t, crown) {
+    function figure(x, z, color, scale, phase, t, crown, gear) {
       const p = proj(x, z);
       if (!p || p.d > 140) return;
       const s = p.s * scale;
@@ -188,6 +252,11 @@
       limb(X, neckY, X, hipY, w * 1.35, color);
       limb(X, hipY, X + sw * 0.18 * s, Y, w, color);
       limb(X, neckY + 0.06 * s, X - sw * 0.2 * s, hipY + 0.05 * s, w * 0.85, color);
+      if (gear === 'swords' || gear === 'blaster') {
+        const hx = X - sw * 0.2 * s, hy = hipY + 0.05 * s;
+        if (gear === 'swords') { limb(hx, hy, hx + 0.1 * s, hy - 0.5 * s, Math.max(1.5, w * 0.6), '#e6ecff'); limb(hx - 0.07 * s, hy - 0.06 * s, hx + 0.07 * s, hy - 0.04 * s, w * 0.6, '#c9a227'); }
+        else { ctx.fillStyle = '#2b2b33'; ctx.fillRect(hx - 0.05 * s, hy - 0.3 * s, 0.1 * s, 0.3 * s); }
+      }
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.arc(X, neckY - 0.13 * s, 0.13 * s, 0, 7); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.35)';
@@ -209,6 +278,21 @@
       ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - fs, w, fs * 1.5, fs * 0.5); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(text, p.x, p.y - fs * 0.25);
+    }
+    // A floating weapon on a glowing pad
+    function drawPickup(k, t) {
+      const pad = proj(k.x, k.z), top = proj(k.x, k.z, 1.1 + Math.sin(t * 4 + k.z) * 0.12);
+      if (!pad || !top || pad.d > 90) return;
+      const w = WEAPONS[k.type];
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.beginPath(); ctx.ellipse(pad.x, pad.y, pad.s * 0.6, pad.s * 0.2, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = w.color; ctx.lineWidth = Math.max(2, pad.s * 0.08);
+      ctx.beginPath(); ctx.ellipse(pad.x, pad.y, pad.s * 0.6, pad.s * 0.2, 0, 0, 7); ctx.stroke();
+      ctx.shadowColor = w.color; ctx.shadowBlur = 14;
+      ctx.font = `${Math.max(12, pad.s * 0.9)}px -apple-system, system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(w.icon, top.x, top.y);
+      ctx.shadowBlur = 0;
     }
     function quad(pts, fill) {
       ctx.fillStyle = fill; ctx.beginPath();
@@ -278,6 +362,18 @@
         }
         items.push({ z: e.z - 1000, draw: () => bubble(e.x, e.z, 1.6, String(e.n), '#d6304d') });
       });
+      track.pickups.forEach((k) => {
+        if (k.taken || k.z < zNear || k.z > zFar) return;
+        items.push({ z: k.z, draw: () => drawPickup(k, t) });
+      });
+      bullets.forEach((b) => items.push({ z: b.z, draw: () => {
+        const a = proj(b.x, b.z, 0.55), c = proj(b.x, b.z + 0.8, 0.55);
+        if (!a || !c) return;
+        ctx.strokeStyle = '#fff3a0'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, a.s * 0.09);
+        ctx.shadowColor = '#ffd21f'; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+        ctx.shadowBlur = 0;
+      } }));
       if (track.finish < zFar) {
         items.push({ z: track.finish + 1, draw: () => figure(0, track.finish + 1, '#c2203f', 3.2, 0, t, true) });
         items.push({ z: -1001, draw: () => bubble(0, track.finish + 1, 3.6, 'BOSS ' + track.boss, '#8a1630') });
@@ -285,7 +381,7 @@
       const m = Math.min(count, MAX_DRAWN);
       for (let i = 0; i < m; i++) {
         const [fx, fzz] = crowdPos(i);
-        items.push({ z: fzz, draw: () => figure(fx, fzz, '#2f8bff', 1, i, t) });
+        items.push({ z: fzz, draw: () => figure(fx, fzz, '#2f8bff', 1, i, t, false, weapon && weapon.type) });
       }
       if (mode !== 'end' || count > 0) items.push({ z: -1002, draw: () => bubble(cx, cz, 1.5 + crowdRadius() * 0.4, String(count), '#1f6fd6') });
       items.sort((p, q) => {
@@ -294,6 +390,26 @@
         return qz - pz;
       });
       items.forEach((it) => it.draw());
+      // shield bubble around the crowd
+      if (weapon && weapon.type === 'shield') {
+        const p = proj(cx, cz, 0.5);
+        if (p) {
+          const R = crowdRadius() + 0.4;
+          ctx.fillStyle = 'rgba(127,211,255,.18)'; ctx.strokeStyle = 'rgba(190,235,255,.8)'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y - p.s * 0.2, R * p.s, R * p.s * 0.75, 0, 0, 7); ctx.fill(); ctx.stroke();
+        }
+      }
+      // active weapon badge with a timer bar
+      if (weapon) {
+        const w = WEAPONS[weapon.type], bw = 150, x0 = 12, y0 = 12;
+        ctx.fillStyle = 'rgba(20,18,40,.6)'; ctx.beginPath(); ctx.roundRect(x0, y0, bw, 40, 14); ctx.fill();
+        ctx.font = '22px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(w.icon, x0 + 10, y0 + 20);
+        ctx.font = '800 15px -apple-system, system-ui, sans-serif'; ctx.fillStyle = '#fff';
+        ctx.fillText(w.name, x0 + 42, y0 + 14);
+        ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(x0 + 42, y0 + 26, bw - 56, 6);
+        ctx.fillStyle = w.color; ctx.fillRect(x0 + 42, y0 + 26, (bw - 56) * Math.max(0, weapon.left / w.secs), 6);
+      }
 
       // particles
       particles = particles.filter((p) => p.t < 0.8);
@@ -304,12 +420,13 @@
       ctx.globalAlpha = 1;
       // gate pop-ups
       hits = hits.filter((h) => h.t < 0.9);
-      hits.forEach((h) => {
+      hits.forEach((h, idx) => {
+        const yy = H * 0.45 + idx * 42 - h.t * 60; // several pop-ups stack instead of overlapping
         ctx.globalAlpha = 1 - h.t / 0.9;
         ctx.font = '900 34px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'center';
         ctx.fillStyle = h.good ? '#ffffff' : '#ffdde3';
         ctx.strokeStyle = h.good ? '#1f6fd6' : '#b0213b'; ctx.lineWidth = 6;
-        ctx.strokeText(h.text, W / 2, H * 0.45 - h.t * 60); ctx.fillText(h.text, W / 2, H * 0.45 - h.t * 60);
+        ctx.strokeText(h.text, W / 2, yy); ctx.fillText(h.text, W / 2, yy);
       });
       ctx.globalAlpha = 1;
       if (flash > 0) { ctx.fillStyle = `rgba(255,40,70,${flash})`; ctx.fillRect(0, 0, W, H); }
@@ -389,7 +506,7 @@
   window.Arcade.register('crowd', {
     title: 'Crowd Run',
     mount,
-    _test: { generate, apply },
+    _test: { generate, apply, WEAPONS },
     bestLabel: () => { const l = store.get('crowd:level', 1); return l > 1 ? 'Level ' + l : ''; },
   });
 })();
