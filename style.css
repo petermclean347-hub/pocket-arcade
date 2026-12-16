@@ -193,3 +193,27 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .art-crowd b:nth-of-type(1) { left: 25px; top: 44px; } .art-crowd b:nth-of-type(2) { left: 36px; top: 44px; }
 .art-crowd b:nth-of-type(3) { left: 30px; top: 53px; } .art-crowd b:nth-of-type(4) { left: 19px; top: 53px; }
 .art-crowd b:nth-of-type(5) { left: 41px; top: 53px; }
+
+/* ---------- Crowd Run shop ---------- */
+.squad-wrap { position: relative; height: 100%; }
+.shop { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; gap: 10px; padding: 16px;
+  border-radius: 18px; overflow-y: auto; background: linear-gradient(rgba(22,18,52,.92), rgba(14,10,36,.96)); animation: fade .25s ease; }
+.shop-head { display: flex; justify-content: space-between; align-items: center; }
+.shop-head small { display: block; color: rgba(255,255,255,.6); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+.shop-head b { font-size: 26px; }
+.shop-head .bank { background: rgba(255,210,31,.15); border: 2px solid #ffd21f; border-radius: 14px; padding: 6px 12px; font-size: 18px; }
+.shop-head .bank b { font-size: 20px; color: #ffd21f; }
+.shop-result { display: flex; flex-direction: column; align-items: center; padding: 10px; border-radius: 14px; }
+.shop-result b { font-size: 24px; } .shop-result span { color: rgba(255,255,255,.8); font-size: 14px; }
+.shop-result.won { background: rgba(60,220,120,.18); } .shop-result.lost { background: rgba(255,60,90,.18); }
+.shop-list { display: flex; flex-direction: column; gap: 8px; }
+.up-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.07); }
+.up-icon { font-size: 28px; width: 36px; text-align: center; }
+.up-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.up-text b { font-size: 16px; } .up-text b i { font-style: normal; color: #ffd21f; font-size: 12px; margin-left: 4px; }
+.up-text small { color: rgba(255,255,255,.65); font-size: 12px; }
+.up-buy { padding: 10px 12px; border-radius: 12px; background: #ffd21f; color: #241c00; font-weight: 800; font-size: 14px; white-space: nowrap;
+  box-shadow: 0 3px 0 #b8901f; }
+.up-buy:active { transform: translateY(2px); box-shadow: 0 1px 0 #b8901f; }
+.up-buy[disabled] { background: rgba(255,255,255,.12); color: rgba(255,255,255,.45); box-shadow: none; }
+.shop .btn { margin-top: auto; }

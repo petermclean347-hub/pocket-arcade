@@ -5,7 +5,7 @@ const games = {};
 const ctx = { window: {}, console, Math, performance: { now: () => Date.now() } };
 ctx.window.Arcade = { register: (id, g) => (games[id] = g), store: { get: (k, d) => d, set() {}, del() {} }, el() {}, overlay() {}, toast() {}, buzz() {} };
 vm.createContext(ctx);
-for (const f of ['parking', 'pour', 'triples', 'crowd']) vm.runInContext(fs.readFileSync(`${dir}/games/${f}.js`, 'utf8'), ctx);
+for (const f of ['parking', 'pour', 'triples']) vm.runInContext(fs.readFileSync(`${dir}/games/${f}.js`, 'utf8'), ctx);
 let fails = 0;
 const report = (name, ok, total, extra = '') => { console.log(`${name}: ${ok}/${total} winnable ${extra}`); if (ok !== total) fails++; };
 
@@ -61,18 +61,5 @@ const report = (name, ok, total, extra = '') => { console.log(`${name}: ${ok}/${
   for (let level = 1; level <= 20; level++) for (let k = 0; k < 15; k++) { total++; if (play(generate(level))) ok++; }
   report('Triples  (levels 1-20, no helpers)', ok, total); }
 
-// Crowd Run: pick the better gate each row, dodge side groups, take walls: must beat the boss
-{ const { generate, apply } = games.crowd._test; let ok = 0, total = 0, margin = 1e9;
-  for (let level = 1; level <= 40; level++) for (let k = 0; k < 50; k++) {
-    const tr = generate(level); total++;
-    let n = 1; const ev = [...tr.gates.map((g) => ({ z: g.z, g })), ...tr.enemies.map((e) => ({ z: e.z, e }))].sort((a, b) => a.z - b.z);
-    let dead = false;
-    for (const x of ev) {
-      if (x.g) n = Math.max(apply(n, x.g.ops[0]), apply(n, x.g.ops[1]));
-      else if (x.e.full) n -= x.e.n;
-      if (n <= 0) { dead = true; break; }
-    }
-    if (!dead && n > tr.boss) { ok++; margin = Math.min(margin, n - tr.boss); }
-  }
-  report('Crowd    (levels 1-40)', ok, total, `· tightest win margin ${margin}`); }
+// Crowd Run is checked by tests/squad-bot.js
 process.exit(fails ? 1 : 0);

@@ -1,9 +1,9 @@
 // Caches the whole app so it runs with no connection. Bump VERSION after changing any file.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = 'pocket-arcade-' + VERSION;
 const FILES = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
-  'games/blocks.js', 'games/pour.js', 'games/triples.js', 'games/parking.js', 'games/crowd.js',
+  'games/blocks.js', 'games/pour.js', 'games/triples.js', 'games/parking.js', 'games/squad-sim.js', 'games/crowd.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', (e) => {
