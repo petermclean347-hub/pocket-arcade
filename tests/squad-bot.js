@@ -20,10 +20,12 @@ function policy(s) {
       return g.lock <= dps * timeLeft * 0.8 ? s.count * 1.35 + 8 : -1;
     };
     const best = near.slice().sort((a, b) => score(b) - score(a))[0];
-    if (near[0].z < 45 || score(best) > s.count) return (best.x0 + best.x1) / 2;
+    const urgent = s.enemies.some((e) => !e.passed && e.z > SQ_Z && e.z < 14);
+    if (!urgent && (near[0].z < 45 || score(best) > s.count)) return (best.x0 + best.x1) / 2;
   }
-  const foes = s.enemies.filter((e) => e.z < 50);
-  if (foes.length) return foes.reduce((a, e) => a + e.x, 0) / foes.length;
+  // cover the enemy that will reach the line soonest, so none slip past
+  const foes = s.enemies.filter((e) => !e.passed && e.z > SQ_Z && e.z < 60).sort((a, b) => a.z - b.z);
+  if (foes.length) return foes[0].x;
   return 0;
 }
 

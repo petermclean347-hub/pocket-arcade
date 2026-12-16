@@ -10,7 +10,7 @@
   const MAX_TROOPS = 999;
 
   const GUNS = [
-    { name: 'Pistol',  icon: '🔫', every: 0.45, dmg: 1 },
+    { name: 'Pistol',  icon: '🔫', every: 0.34, dmg: 1 },
     { name: 'SMG',     icon: '🔫', every: 0.22, dmg: 1 },
     { name: 'Rifle',   icon: '🎯', every: 0.32, dmg: 3 },
     { name: 'Shotgun', icon: '💥', every: 0.55, dmg: 1.6, pellets: 3 },
@@ -19,16 +19,18 @@
   ];
 
   const startTroops = (l) => 5 + 2 * l;
+  const startHealth = (l) => D.baseHealth + 2 * l;
   const UPGRADES = {
     troops: { name: 'Recruits',  icon: '👥', max: 15, cost: (l) => Math.round(40 * 1.6 ** l), desc: (l) => `Start with ${startTroops(l)} soldiers` },
     damage: { name: 'Firepower', icon: '💪', max: 20, cost: (l) => Math.round(45 * 1.62 ** l), desc: (l) => `+${l * 12}% damage` },
     rate:   { name: 'Fire rate', icon: '⚡', max: 15, cost: (l) => Math.round(45 * 1.62 ** l), desc: (l) => `+${Math.round((1 / 0.94 ** l - 1) * 100)}% faster shooting` },
     weapon: { name: 'Armory',    icon: '🎖️', max: 3,  cost: (l) => Math.round(250 * 3.2 ** l), desc: (l) => `Start with the ${GUNS[l].name}` },
+    armor:  { name: 'Armor',     icon: '❤️', max: 10, cost: (l) => Math.round(40 * 1.6 ** l), desc: (l) => `${startHealth(l)} hearts` },
     loot:   { name: 'Loot',      icon: '🪙', max: 8,  cost: (l) => Math.round(60 * 1.85 ** l), desc: (l) => `+${l * 15}% coins` },
   };
 
   // Difficulty knobs (tuned with tests/squad-bot.js)
-  const D = { waveBase: 6, waveLevel: 2.8, hpLevel: 0.55, hpCurve: 0.006, bruteLevel: 7, bossBase: 120, bossLevel: 130, bossCurve: 2, bossMinions: 3.2, maxLevel: 25 };
+  const D = { waveBase: 3, waveLevel: 2.0, hpLevel: 0.35, hpCurve: 0.003, bruteLevel: 7, bossBase: 120, bossLevel: 130, bossCurve: 2, bossMinions: 3.2, maxLevel: 21, baseHealth: 10 };
 
   // ---------- level layout ----------
   function makeLevel(realLevel, rng) {
@@ -55,7 +57,7 @@
         events.push({ T, type: 'gate', row, x0: 0.08, x1: ROAD, ...right });
       } else {
         const n = Math.round(D.waveBase + level * D.waveLevel + i * 0.8 + rng() * 5);
-        const wide = rng() < 0.35;
+        const wide = rng() < 0.22;
         const cx = wide ? 0 : (rng() * 2 - 1) * 1.8;
         const hp = 1 + level * D.hpLevel + level * level * D.hpCurve;
         for (let k = 0; k < n; k++) {
@@ -80,6 +82,7 @@
       level, rng, t: 0, d: 0,
       speed: Math.min(7 + level * 0.2, 11),
       count: startTroops(upg.troops || 0),
+      health: startHealth(upg.armor || 0), maxHealth: startHealth(upg.armor || 0), escaped: 0,
       x: 0, tier: upg.weapon || 0,
       dmgMult: 1 + 0.12 * (upg.damage || 0),
       rateMult: 0.94 ** (upg.rate || 0),
@@ -117,7 +120,7 @@
         const [x, z] = s.soldierPos(Math.floor(rng() * Math.min(s.count, MAX_DRAWN)));
         const pellets = gun.pellets || 1;
         for (let p = 0; p < pellets; p++) {
-          const vx = pellets > 1 ? (p - (pellets - 1) / 2) * 3.2 : 0;
+          const vx = pellets > 1 ? (p - (pellets - 1) / 2) * 3.2 : (rng() - 0.5) * 2.4; // a little spray widens what the squad covers
           s.bullets.push({ x, z: Math.max(z, SQ_Z - 0.2), vx, dmg, splash: gun.splash || 0, life: 1.4, rocket: !!gun.splash });
         }
       }
@@ -226,7 +229,13 @@
             s.count -= lost; e.dead = true;
             event('hit', { lost });
             s.fx.push({ kind: 'pop', x: e.x, z: SQ_Z, color: '#2f8bff', n: 6 });
-          } else e.passed = true;
+          } else {
+            // got past without being shot: costs hearts
+            e.passed = true;
+            const dmg = e.brute ? 3 : 1;
+            s.health = Math.max(0, s.health - dmg); s.escaped++;
+            event('escape', { dmg, x: e.x });
+          }
         }
       }
       s.enemies = s.enemies.filter((e) => !e.dead && e.z > -6);
@@ -245,7 +254,9 @@
         reward(30 + s.level * 8);
         s.fx.push({ kind: 'boom', x: 0, z: s.boss.z, big: true });
       } else if (s.count <= 0) {
-        s.count = 0; s.state = 'lost';
+        s.count = 0; s.state = 'lost'; s.reason = 'overrun';
+      } else if (s.health <= 0) {
+        s.state = 'lost'; s.reason = 'breached';
       }
     }
 
@@ -254,7 +265,7 @@
     return s;
   }
 
-  const api = { D, ROAD, SQ_Z, SPAWN, GUNS, UPGRADES, MAX_DRAWN, startTroops, makeLevel, createSim };
+  const api = { D, ROAD, SQ_Z, SPAWN, GUNS, UPGRADES, MAX_DRAWN, startTroops, startHealth, makeLevel, createSim };
   root.SquadSim = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

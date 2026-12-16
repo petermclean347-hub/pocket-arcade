@@ -10,7 +10,7 @@
     let bank = store.get('squad:coins', 0);
     let upg = store.get('squad:upg', {});
     let sim = null, mode = 'shop', targetX = 0, raf = 0, last = 0, logSeen = 0;
-    let particles = [], booms = [], pops = [], flash = 0, gateFlash = new Map();
+    let particles = [], booms = [], pops = [], leaks = [], flash = 0, gateFlash = new Map();
 
     const wrap = el('div', 'squad-wrap');
     const canvas = el('canvas');
@@ -34,7 +34,7 @@
       shopEl.appendChild(head);
       if (result) {
         const r = el('div', 'shop-result ' + (result.won ? 'won' : 'lost'),
-          `<b>${result.won ? '🏆 Victory!' : '💀 Overrun'}</b><span>+${result.coins} coins${result.won ? '' : ' · upgrade and try again'}</span>`);
+          `<b>${result.won ? '🏆 Victory!' : result.reason === 'breached' ? '💔 Too many got past' : '💀 Overrun'}</b><span>+${result.coins} coins${result.won ? '' : ' · upgrade and try again'}</span>`);
         shopEl.appendChild(r);
       }
       const list = el('div', 'shop-list');
@@ -64,7 +64,7 @@
     function start() {
       if (shopEl) { shopEl.remove(); shopEl = null; }
       sim = createSim(level, upg, Math.random);
-      targetX = 0; logSeen = 0; particles = []; booms = []; pops = []; flash = 0; gateFlash = new Map();
+      targetX = 0; logSeen = 0; particles = []; booms = []; pops = []; leaks = []; flash = 0; gateFlash = new Map();
       mode = 'ready';
       lvl.textContent = 'Lv ' + level;
     }
@@ -76,7 +76,7 @@
       store.set('squad:coins', bank);
       if (won) { level++; store.set('squad:level', level); toast(stage, 'Victory!'); }
       mode = 'over';
-      setTimeout(() => showShop({ won, coins }), won ? 1200 : 900);
+      setTimeout(() => showShop({ won, coins, reason: sim.reason }), won ? 1200 : 900);
     }
 
     // ---------- projection ----------
@@ -286,6 +286,13 @@
       pops.forEach((h, i) => { ctx.globalAlpha = 1 - h.t; textAt(h.text, W / 2, H * 0.42 + i * 40 - h.t * 50, 30, '#fff', h.color); });
       ctx.globalAlpha = 1;
       if (flash > 0) { ctx.fillStyle = `rgba(255,40,70,${flash})`; ctx.fillRect(0, 0, W, H); }
+      leaks = leaks.filter((l) => l.t < 0.8);
+      leaks.forEach((l) => {
+        const p = proj(l.x, SQ_Z - 2); if (!p) return;
+        const g = ctx.createRadialGradient(p.x, H, 0, p.x, H, 120);
+        g.addColorStop(0, `rgba(255,30,60,${0.7 * (1 - l.t / 0.8)})`); g.addColorStop(1, 'rgba(255,30,60,0)');
+        ctx.fillStyle = g; ctx.fillRect(p.x - 120, H - 120, 240, 120);
+      });
 
       // HUD: progress to the boss, coins, current gun
       const pw = W - 120;
@@ -299,12 +306,22 @@
       ctx.fillStyle = 'rgba(20,18,40,.55)'; ctx.beginPath(); ctx.roundRect(12, 34, 118, 28, 12); ctx.fill();
       ctx.font = '800 14px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
       ctx.fillText(gun.icon + ' ' + gun.name, 22, 48);
+      // hearts: every enemy that slips past costs one
+      const hw = 132, hx = W - hw - 12, hy = 34, low = sim.health <= Math.max(2, sim.maxHealth * 0.3);
+      ctx.fillStyle = low && Math.sin(t * 10) > 0 ? 'rgba(200,20,50,.75)' : 'rgba(20,18,40,.55)';
+      ctx.beginPath(); ctx.roundRect(hx, hy, hw, 28, 12); ctx.fill();
+      ctx.font = '15px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('❤️', hx + 8, hy + 14);
+      ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.beginPath(); ctx.roundRect(hx + 32, hy + 9, hw - 78, 10, 5); ctx.fill();
+      ctx.fillStyle = '#ff3b55'; ctx.beginPath(); ctx.roundRect(hx + 32, hy + 9, (hw - 78) * (sim.health / sim.maxHealth), 10, 5); ctx.fill();
+      ctx.font = '800 13px -apple-system, system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'right';
+      ctx.fillText(sim.health + '/' + sim.maxHealth, hx + hw - 8, hy + 15);
 
       if (mode === 'ready') {
-        ctx.fillStyle = 'rgba(20,18,31,.6)'; ctx.beginPath(); ctx.roundRect(W / 2 - 140, H * 0.4 - 44, 280, 88, 20); ctx.fill();
+        ctx.fillStyle = 'rgba(20,18,31,.6)'; ctx.beginPath(); ctx.roundRect(16, H * 0.4 - 44, W - 32, 92, 20); ctx.fill();
         textAt('Drag to move 👆', W / 2, H * 0.4 - 12, 22, '#fff');
-        ctx.font = '600 13px -apple-system, system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'center';
-        ctx.fillText('Shoot gates to raise them · shoot 🔒 to unlock guns', W / 2, H * 0.4 + 18);
+        ctx.font = `600 ${Math.min(13, W / 30)}px -apple-system, system-ui, sans-serif`; ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'center';
+        ctx.fillText('Shoot every enemy: each one that gets past costs ❤️', W / 2, H * 0.4 + 12);
+        ctx.fillText('Shoot gates to raise them · shoot 🔒 to unlock guns', W / 2, H * 0.4 + 30);
       }
     }
 
@@ -321,6 +338,11 @@
         if (e.type === 'unlock') { pops.push({ text: '🔓 Unlocked!', color: '#6b2bd6', t: 0 }); buzz(20); }
         if (e.type === 'locked') pops.push({ text: '🔒 Still locked', color: '#6b2bd6', t: 0 });
         if (e.type === 'hit') { flash = Math.min(0.35, flash + 0.12); buzz(e.boss ? 60 : 25); }
+        if (e.type === 'escape') {
+          pops.push({ text: '−' + e.dmg + ' ❤️ Missed one!', color: '#b0213b', t: 0 });
+          flash = Math.min(0.45, flash + 0.2); buzz(45);
+          leaks.push({ x: e.x, t: 0 });
+        }
       }
       for (const f of sim.fx) {
         if (f.kind === 'boom') booms.push({ x: f.x, z: f.z, t: 0, big: f.big });
@@ -341,7 +363,7 @@
         if (sim.state !== 'run') finish();
       }
       gateFlash.forEach((v, g) => (v - dt * 4 <= 0 ? gateFlash.delete(g) : gateFlash.set(g, v - dt * 4)));
-      particles.forEach((p) => (p.t += dt)); booms.forEach((b) => (b.t += dt)); pops.forEach((p) => (p.t += dt));
+      particles.forEach((p) => (p.t += dt)); booms.forEach((b) => (b.t += dt)); pops.forEach((p) => (p.t += dt)); leaks.forEach((l) => (l.t += dt));
       flash = Math.max(0, flash - dt);
       if (W && H) draw(now / 1000);
       raf = requestAnimationFrame(loop);
